@@ -25,6 +25,24 @@ public final class SafeRequest {
         } catch (Exception e) { return false; }
     }
 
+    /** Navigation labels contain only fixed categories, never raw page URL or fragment. */
+    public static String pageSummary(String url) {
+        if (!allowedSite(url)) return null;
+        try {
+            URI u = new URI(url);
+            String p = u.getRawPath();
+            if (p == null) p = "";
+            String fragment = u.getRawFragment();
+            // Some single-page websites use hash navigation. Only classify fixed names.
+            if (fragment != null && fragment.startsWith("/")) p = fragment.split("\\?", 2)[0];
+            p = p.replaceFirst("^/(?:tm|tk|ru|en)(?=/|$)", "");
+            if (p.isEmpty() || p.equals("/")) return "Baş sahypa";
+            if (p.matches("^/(?:trips|search|schedule|schedules|timetable|trains|stations|routes)(?:/[0-9]{1,10})?/?$"))
+                return "Açyk reýs sahypasy";
+            return "Beýleki sahypa (salgy gizlenen)";
+        } catch (Exception e) { return null; }
+    }
+
     public static String summarize(String method, String url) {
         if (!"GET".equals(method) || !allowedSite(url)) return null;
         try {

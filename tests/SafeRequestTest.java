@@ -25,6 +25,13 @@ public class SafeRequestTest {
         check(s("GET",base+"/v2/trips?adult=%0Asecret").endsWith("/v2/trips"));
         check(s("GET",base+"/v2/trips?source=1234567890").endsWith("/v2/trips"));
         check(s("GET",base+"/v2/trips?date=2026-12-29&email=someone%40test.com").endsWith("?date=2026-12-29"));
+        check("Baş sahypa".equals(SafeRequest.pageSummary("https://railway.gov.tm/?token=SECRET")));
+        check("Açyk reýs sahypasy".equals(SafeRequest.pageSummary("https://railway.gov.tm/tm/trips/9101660")));
+        check("Açyk reýs sahypasy".equals(SafeRequest.pageSummary("https://railway.gov.tm/#/search?token=SECRET")));
+        check("Beýleki sahypa (salgy gizlenen)".equals(SafeRequest.pageSummary("https://railway.gov.tm/users/SECRET")));
+        check(SafeRequest.pageSummary("https://external.test/search")==null);
+        check(SafeRequest.pageSummary("http://railway.gov.tm/")==null);
+        check(SafeRequest.pageSummary("https://railway.gov.tm/#/users/SECRET").equals("Beýleki sahypa (salgy gizlenen)"));
         System.out.println(tests+"/"+tests+" public metadata and privacy checks passed");
     }
 }
