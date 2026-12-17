@@ -41,6 +41,18 @@ public class SafeRequestTest {
         check("OUTSIDE".equals(SafeRequest.category("GET","https://external.test/SECRET",false)));
         check("Ýolagçy gatnawy".equals(SafeRequest.pageSummary("https://railway.gov.tm/passengers")));
         check("Gatnaw tertibi".equals(SafeRequest.pageSummary("https://railway.gov.tm/schedule")));
+        String web="https://railway.gov.tm";
+        check("GET railway.gov.tm/schedule?arrive=2&depart=1&type=rapid".equals(SafeRequest.publicScheduleSummary("GET",web+"/schedule?arrive=2&depart=1&type=rapid")));
+        check("GET railway.gov.tm/schedule?depart=1".equals(SafeRequest.publicScheduleSummary("GET",web+"/schedule?depart=1&token=SECRET&phone=123456789")));
+        check("GET railway.gov.tm/schedule".equals(SafeRequest.publicScheduleSummary("GET",web+"/schedule?arrive=SECRET&type=SECRET")));
+        check("GET www.railway.gov.tm/ru/schedule".equals(SafeRequest.publicScheduleSummary("GET","https://www.railway.gov.tm/ru/schedule")));
+        check(SafeRequest.publicScheduleSummary("POST",web+"/schedule")==null);
+        check(SafeRequest.publicScheduleSummary("GET",web+"/payment/schedule")==null);
+        check(SafeRequest.publicScheduleSummary("GET",base+"/schedule")==null);
+        check(SafeRequest.publicScheduleSummary("GET","https://external.test/schedule")==null);
+        check(SafeRequest.publicScheduleSummary("GET",web+"/schedule/SECRET")==null);
+        check("PUBLIC_PAGE".equals(SafeRequest.category("GET",web+"/schedule?depart=1",true)));
+        check(s("GET",web+"/schedule")==null);
         System.out.println(tests+"/"+tests+" public metadata and privacy checks passed");
     }
 }

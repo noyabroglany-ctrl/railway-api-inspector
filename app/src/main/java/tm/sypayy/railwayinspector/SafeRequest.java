@@ -45,10 +45,48 @@ public final class SafeRequest {
         } catch (Exception e) { return null; }
     }
 
+    /** Public timetable document only; this is not a private API or JSON response.
+     * Confirmed public page: railway.gov.tm/schedule?arrive=2&depart=1&type=rapid.
+     * Never return arbitrary paths, query keys, headers, fragments or other values.
+     */
+    public static String publicScheduleSummary(String method, String url) {
+        if (!"GET".equals(method) || !allowedSite(url)) return null;
+        try {
+            URI u = new URI(url);
+            String host = u.getHost().toLowerCase(Locale.ROOT);
+            if (!host.equals("railway.gov.tm") && !host.equals("www.railway.gov.tm")) return null;
+            String path = u.getRawPath();
+            if (path == null || !path.matches("^/(?:tm/|tk/|ru/|en/)?schedule/?$")) return null;
+            StringBuilder result = new StringBuilder("GET ").append(host).append(path);
+            Map<String,String> fields = new LinkedHashMap<>();
+            String raw = u.getRawQuery();
+            if (raw != null && raw.length() <= 4096) {
+                for (String item : raw.split("&")) {
+                    String[] pair = item.split("=",2);
+                    if (pair.length != 2) continue;
+                    String k = pair[0];
+                    if (!k.equals("depart") && !k.equals("arrive") && !k.equals("type")) continue;
+                    String value = URLDecoder.decode(pair[1],StandardCharsets.UTF_8.name());
+                    if ((k.equals("type") && value.equals("rapid"))
+                            || (!k.equals("type") && value.matches("[1-9][0-9]{0,5}"))) {
+                        fields.put(k,value);
+                    }
+                }
+            }
+            boolean first = true;
+            for (Map.Entry<String,String> field : fields.entrySet()) {
+                result.append(first ? '?' : '&').append(field.getKey()).append('=').append(field.getValue());
+                first = false;
+            }
+            return result.toString();
+        } catch (Exception e) { return null; }
+    }
+
     /** Fixed categories only: no unrecognized path, header, query or body is emitted. */
     public static String category(String method, String url, boolean mainFrame) {
         if (!allowedSite(url)) return "OUTSIDE";
         if (summarize(method,url) != null) return "PUBLIC_API";
+        if (publicScheduleSummary(method,url) != null) return "PUBLIC_PAGE";
         if (!"GET".equals(method)) return "OTHER_METHOD";
         try {
             URI u = new URI(url);

@@ -28,14 +28,16 @@ public final class MainActivity extends Activity {
     private volatile boolean recording = true;
     private volatile int generation = 0;
     private boolean destroyed;
-    private int seen, matched, omitted;
+    private int seen, matched, omitted, publicPages;
+    private int lastNoteSeen, lastNoteMatched, lastNotePages, lastNoteOther;
     private int assets, documents, apiOther, siteOther, otherMethods, outside;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable refreshCounters = new Runnable() {
         @Override public void run() {
             if (destroyed) return;
             updateCounters();
-            logText.setText(report());
+            String current = report();
+            if (!current.contentEquals(logText.getText())) logText.setText(current);
             ui.postDelayed(this, 500);
         }
     };
@@ -46,13 +48,14 @@ public final class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(17,25,37));
-        TextView title = label("RAILWAY API INSPECTOR  ·  0.2.1", 17);
+        TextView title = label("RAILWAY API INSPECTOR  ·  0.2.2", 17);
         title.setPadding(dp(12),dp(10),dp(12),dp(6)); root.addView(title);
         TextView hint = label("Açyk reýs gözleginiň logy aşakda. Giriş, OTP we töleg maglumatlaryny girizmäň.", 12);
         hint.setPadding(dp(12),0,dp(12),dp(8)); root.addView(hint);
         LinearLayout bar = new LinearLayout(this); root.addView(bar);
         addButton(bar,"Baş sahypa", () -> web.loadUrl(HOME));
         addButton(bar,"Yza", () -> { if (web.canGoBack()) web.goBack(); });
+        addButton(bar,"Gatnaw", () -> web.loadUrl("https://railway.gov.tm/schedule"));
         addButton(bar,"Täzele", () -> web.reload());
         addButton(bar,"Log", () -> logPanel.setVisibility(logPanel.getVisibility()==View.VISIBLE ? View.GONE : View.VISIBLE));
         LinearLayout bar2 = new LinearLayout(this); root.addView(bar2);
@@ -67,7 +70,7 @@ public final class MainActivity extends Activity {
             }
             render();
         });
-        addButton(bar2,"Arassala", () -> { generation++; events.clear(); seen=matched=omitted=assets=documents=apiOther=siteOther=otherMethods=outside=0; render(); });
+        addButton(bar2,"Arassala", () -> { generation++; events.clear(); seen=matched=omitted=publicPages=assets=documents=apiOther=siteOther=otherMethods=outside=0; lastNoteSeen=lastNoteMatched=lastNotePages=lastNoteOther=0; render(); });
         addButton(bar2,"Paýlaş", this::share);
         count = label("0 ýazgy · ýazgy öçük",12); count.setPadding(dp(12),dp(4),dp(12),dp(4)); root.addView(count);
         web = new WebView(this);
@@ -146,6 +149,7 @@ public final class MainActivity extends Activity {
         final String url = r.getUrl().toString();
         final String category = SafeRequest.category(r.getMethod(), url, r.isForMainFrame());
         final String safe = SafeRequest.summarize(r.getMethod(), url);
+        final String publicPage = SafeRequest.publicScheduleSummary(r.getMethod(),url);
         ui.post(() -> {
             if (destroyed || !recording || generation != g) return;
             if ("OUTSIDE".equals(category)) { outside++; return; }
@@ -153,6 +157,9 @@ public final class MainActivity extends Activity {
             if (safe != null) {
                 matched++;
                 append("API " + source + " · " + safe);
+            } else if (publicPage != null) {
+                publicPages++;
+                append("PUBLIC PAGE " + source + " · " + publicPage);
             } else {
                 // No unknown method, path, parameter or data is retained.
                 omitted++;
@@ -170,23 +177,34 @@ public final class MainActivity extends Activity {
     private void page(String event, String url) {
         if (!recording) return;
         String safe = SafeRequest.pageSummary(url);
-        if (safe != null) appendAsync(event + " · " + safe);
+        if (safe != null) {
+            String schedule = SafeRequest.publicScheduleSummary("GET",url);
+            appendAsync(event + " · " + safe + (schedule == null ? "" : " · " + schedule));
+        }
     }
     private void appendAsync(String line) {
         final int g = generation;
         runOnUiThread(() -> { if (!destroyed && recording && generation == g) append(line); });
     }
     private void addNote(String line) {
-        if (recording) append(line); else Toast.makeText(this,"Ilki ýazga başla.",Toast.LENGTH_SHORT).show();
+        if (!recording) {
+            Toast.makeText(this,"Ilki ýazga başla.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        append(line + " | Since previous mark: observed=" + (seen-lastNoteSeen)
+            + ", public API=" + (matched-lastNoteMatched)
+            + ", public schedule=" + (publicPages-lastNotePages)
+            + ", other site GET=" + (siteOther-lastNoteOther));
+        lastNoteSeen=seen; lastNoteMatched=matched; lastNotePages=publicPages; lastNoteOther=siteOther;
     }
     private void append(String line) {
         if (events.size() >= MAX_EVENTS) events.removeFirst();
         String time = new SimpleDateFormat("HH:mm:ss.SSS",Locale.ROOT).format(new Date());
         events.addLast(time + " · " + line); render();
     }
-    private String report() { return "Railway API Inspector 0.2.1\nPublic GET metadata only; HTTP 2xx/body not observed. Counts are observed callbacks, not unique network requests.\nObserved: "+seen+" | Public API: "+matched+" | Hidden: "+omitted+"\nAssets: "+assets+" | Documents: "+documents+" | Other API host: "+apiOther+"\nOther site GET: "+siteOther+" | Other methods: "+otherMethods+" | Outside site: "+outside+"\n" + android.text.TextUtils.join("\n",events); }
+    private String report() { return "Railway API Inspector 0.2.2\nPublic GET metadata only; HTTP 2xx/body not observed. Counts are observed callbacks, not unique network requests.\nObserved: "+seen+" | Public API: "+matched+" | Public pages: "+publicPages+" | Hidden: "+omitted+"\nAssets: "+assets+" | Documents: "+documents+" | Other API host: "+apiOther+"\nOther site GET: "+siteOther+" | Other methods: "+otherMethods+" | Outside site: "+outside+"\n" + android.text.TextUtils.join("\n",events); }
     private void updateCounters() {
-        count.setText("API: "+matched+" · Görlen: "+seen+" · Gizlenen: "+omitted+" · "+(recording?"Işjeň":"Öçük")+"\nFaýl: "+assets+" · Sahypa: "+documents+" · Beýleki API: "+apiOther+" · Beýleki GET: "+siteOther+" · Beýleki metod: "+otherMethods);
+        count.setText("API: "+matched+" · Görlen: "+seen+" · Açyk sahypa: "+publicPages+" · Gizlenen: "+omitted+" · "+(recording?"Işjeň":"Öçük")+"\nFaýl: "+assets+" · Sahypa: "+documents+" · Beýleki API: "+apiOther+" · Beýleki GET: "+siteOther+" · Beýleki metod: "+otherMethods);
     }
     private void render() {
         updateCounters();
