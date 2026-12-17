@@ -46,8 +46,8 @@ jobs:
           manifest = ET.parse("app/src/main/AndroidManifest.xml")
           root = manifest.getroot()
           root.set("package", "tm.sypayy.railwayinspector")
-          root.set("{"+ns+"}versionCode", "2")
-          root.set("{"+ns+"}versionName", "0.2.0")
+          root.set("{"+ns+"}versionCode", "3")
+          root.set("{"+ns+"}versionName", "0.2.1")
           sdk = root.find("uses-sdk")
           if sdk is None:
               sdk = ET.Element("uses-sdk")

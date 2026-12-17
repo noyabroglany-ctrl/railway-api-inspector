@@ -37,10 +37,28 @@ public final class SafeRequest {
             if (fragment != null && fragment.startsWith("/")) p = fragment.split("\\?", 2)[0];
             p = p.replaceFirst("^/(?:tm|tk|ru|en)(?=/|$)", "");
             if (p.isEmpty() || p.equals("/")) return "Baş sahypa";
+            if (p.matches("^/passengers/?$")) return "Ýolagçy gatnawy";
+            if (p.matches("^/schedule/?$")) return "Gatnaw tertibi";
             if (p.matches("^/(?:trips|search|schedule|schedules|timetable|trains|stations|routes)(?:/[0-9]{1,10})?/?$"))
                 return "Açyk reýs sahypasy";
             return "Beýleki sahypa (salgy gizlenen)";
         } catch (Exception e) { return null; }
+    }
+
+    /** Fixed categories only: no unrecognized path, header, query or body is emitted. */
+    public static String category(String method, String url, boolean mainFrame) {
+        if (!allowedSite(url)) return "OUTSIDE";
+        if (summarize(method,url) != null) return "PUBLIC_API";
+        if (!"GET".equals(method)) return "OTHER_METHOD";
+        try {
+            URI u = new URI(url);
+            if ("api.railway.gov.tm".equalsIgnoreCase(u.getHost())) return "API_HOST_OTHER";
+            if (mainFrame) return "DOCUMENT";
+            String path = u.getRawPath();
+            if (path != null && path.toLowerCase(Locale.ROOT).matches(".*\\.(?:js|css|png|jpg|jpeg|svg|webp|gif|ico|woff2?|ttf|map|avif)$"))
+                return "ASSET";
+            return "SITE_GET_OTHER";
+        } catch (Exception e) { return "OUTSIDE"; }
     }
 
     public static String summarize(String method, String url) {

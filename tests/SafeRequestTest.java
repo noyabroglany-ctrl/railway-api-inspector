@@ -32,6 +32,15 @@ public class SafeRequestTest {
         check(SafeRequest.pageSummary("https://external.test/search")==null);
         check(SafeRequest.pageSummary("http://railway.gov.tm/")==null);
         check(SafeRequest.pageSummary("https://railway.gov.tm/#/users/SECRET").equals("Beýleki sahypa (salgy gizlenen)"));
+        check("PUBLIC_API".equals(SafeRequest.category("GET",base+"/v2/stations",false)));
+        check("API_HOST_OTHER".equals(SafeRequest.category("GET",base+"/users/SECRET",false)));
+        check("ASSET".equals(SafeRequest.category("GET","https://railway.gov.tm/static/main.js?token=SECRET",false)));
+        check("DOCUMENT".equals(SafeRequest.category("GET","https://railway.gov.tm/passengers",true)));
+        check("SITE_GET_OTHER".equals(SafeRequest.category("GET","https://railway.gov.tm/unknown/SECRET",false)));
+        check("OTHER_METHOD".equals(SafeRequest.category("POST",base+"/auth/token",false)));
+        check("OUTSIDE".equals(SafeRequest.category("GET","https://external.test/SECRET",false)));
+        check("Ýolagçy gatnawy".equals(SafeRequest.pageSummary("https://railway.gov.tm/passengers")));
+        check("Gatnaw tertibi".equals(SafeRequest.pageSummary("https://railway.gov.tm/schedule")));
         System.out.println(tests+"/"+tests+" public metadata and privacy checks passed");
     }
 }
