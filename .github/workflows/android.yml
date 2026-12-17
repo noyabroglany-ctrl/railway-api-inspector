@@ -14,17 +14,67 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - name: Metadata privacy checks
         run: bash tests/run.sh
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Build and sign Java-only APK without Maven or Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK"
+          BT="$SDK/build-tools/35.0.0"
+          ANDROID_JAR="$SDK/platforms/android-35/android.jar"
+          test -f "$ANDROID_JAR"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          mkdir -p "$TMP/classes" "$TMP/dex" app/build/outputs/apk/debug
+          mapfile -d '' SOURCES < <(find app/src/main/java -name '*.java' -print0)
+          test "${#SOURCES[@]}" -gt 0
+          javac --release 8 -encoding UTF-8 -classpath "$ANDROID_JAR" -d "$TMP/classes" "${SOURCES[@]}"
+          jar cf "$TMP/classes.jar" -C "$TMP/classes" .
+          "$BT/d8" --release --min-api 23 --lib "$ANDROID_JAR" --output "$TMP/dex" "$TMP/classes.jar"
+          python3 - "$TMP" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          ns = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ns)
+          manifest = ET.parse("app/src/main/AndroidManifest.xml")
+          root = manifest.getroot()
+          root.set("package", "tm.sypayy.railwayinspector")
+          root.set("{"+ns+"}versionCode", "1")
+          root.set("{"+ns+"}versionName", "0.1.0")
+          sdk = root.find("uses-sdk")
+          if sdk is None:
+              sdk = ET.Element("uses-sdk")
+              root.insert(0, sdk)
+          sdk.set("{"+ns+"}minSdkVersion", "23")
+          sdk.set("{"+ns+"}targetSdkVersion", "34")
+          manifest.write(Path(sys.argv[1]) / "AndroidManifest.xml", encoding="utf-8", xml_declaration=True)
+          PY
+          "$BT/aapt2" link -I "$ANDROID_JAR" --manifest "$TMP/AndroidManifest.xml" -o "$TMP/unsigned.apk"
+          python3 - "$TMP" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          temp = Path(sys.argv[1])
+          dex = sorted((temp / "dex").glob("classes*.dex"))
+          assert dex, "D8 produced no dex files"
+          with zipfile.ZipFile(temp / "unsigned.apk", "a", zipfile.ZIP_DEFLATED) as apk:
+              for f in dex:
+                  apk.write(f, f.name)
+          PY
+          "$BT/zipalign" -f 4 "$TMP/unsigned.apk" "$TMP/aligned.apk"
+          keytool -genkeypair -keystore "$TMP/debug.p12" -storetype PKCS12 -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$BT/apksigner" sign --ks "$TMP/debug.p12" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$APK" "$TMP/aligned.apk"
+          "$BT/apksigner" verify --verbose "$APK"
+          "$BT/zipalign" -c 4 "$APK"
+          "$BT/aapt" dump badging "$APK"
+          test -s "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: railway-api-inspector-apk
